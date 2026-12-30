@@ -28,20 +28,20 @@ import {
 } from "@/components/ui/table";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { 
-  Plus, 
-  Edit, 
-  Trash2, 
-  ShoppingCart, 
-  Search, 
-  Loader2, 
-  User, 
-  Package, 
+import {
+  Plus,
+  Edit,
+  Trash2,
+  ShoppingCart,
+  Search,
+  Loader2,
+  User,
+  Package,
   DollarSign,
   CheckCircle,
   Clock,
   XCircle,
-  AlertCircle
+  AlertCircle,
 } from "lucide-react";
 
 const Orders = () => {
@@ -58,12 +58,14 @@ const Orders = () => {
 
   const [formData, setFormData] = useState({
     customer_id: "",
-    products: [{
-      product_id: "",
-      quantity: 1,
-      price: 0
-    }],
-    status: "pending"
+    products: [
+      {
+        product_id: "",
+        quantity: 1,
+        price: 0,
+      },
+    ],
+    status: "pending",
   });
 
   useEffect(() => {
@@ -77,14 +79,14 @@ const Orders = () => {
       setLoading(true);
       const response = await orderService.getAll();
       let data = response.data;
-      
+
       if (!Array.isArray(data) && data.orders) {
         data = data.orders;
       }
-      
+
       setOrders(Array.isArray(data) ? data : []);
     } catch (err) {
-      setError("Erro ao carregar pedidos: " + err.message);
+      setError("Erro ao carregar pedidos: " + (err.response?.data?.message || err.message));
     } finally {
       setLoading(false);
     }
@@ -94,11 +96,11 @@ const Orders = () => {
     try {
       const response = await customerService.getAll();
       let data = response.data;
-      
+
       if (!Array.isArray(data) && data.customers) {
         data = data.customers;
       }
-      
+
       setCustomers(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Erro ao carregar clientes:", err);
@@ -109,48 +111,50 @@ const Orders = () => {
     try {
       const response = await productService.getAll();
       let data = response.data;
-      
+
       if (!Array.isArray(data) && data.products) {
         data = data.products;
       }
-      
+
       setProducts(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Erro ao carregar produtos:", err);
     }
   };
 
-  // Função para validar produtos antes de enviar
   const validateProducts = (productsToValidate) => {
-    const invalidProducts = productsToValidate.filter(p => {
-      return !products.some(prod => prod.id === p.product_id);
+    const invalidProducts = productsToValidate.filter((p) => {
+      return !products.some((prod) => prod.id === p.product_id);
     });
-    
+
     return invalidProducts.length === 0;
   };
 
-  // Função para atualizar estoque
-  const updateProductStock = async (orderProducts, operation = 'subtract') => {
+  // Envia name, price e quantity para satisfazer o schema do PUT /products/:id
+  const updateProductStock = async (orderProducts, operation = "subtract") => {
     try {
-      for (const orderProduct of orderProducts) {
-        const product = products.find(p => p.id === orderProduct.product_id);
+      for (const orderProduct of orderProducts || []) {
+        const product = products.find((p) => p.id === orderProduct.product_id);
         if (product) {
-          const newQuantity = operation === 'subtract' 
-            ? product.quantity - orderProduct.quantity
-            : product.quantity + orderProduct.quantity;
-          
+          const newQuantity =
+            operation === "subtract"
+              ? Number(product.quantity) - Number(orderProduct.quantity)
+              : Number(product.quantity) + Number(orderProduct.quantity);
+
           if (newQuantity < 0) {
             throw new Error(`Estoque insuficiente para o produto ${product.name}`);
           }
-          
+
           await productService.update(product.id, {
-            ...product,
-            quantity: newQuantity
+            name: product.name,
+            price: Number(product.price),
+            quantity: newQuantity,
           });
         }
       }
     } catch (err) {
-      throw new Error(`Erro ao atualizar estoque: ${err.message}`);
+      const apiMessage = err.response?.data?.message || err.message;
+      throw new Error(`Erro ao atualizar estoque: ${apiMessage}`);
     }
   };
 
@@ -161,7 +165,6 @@ const Orders = () => {
     setSuccess("");
 
     try {
-      // Validar produtos antes de enviar
       if (!validateProducts(formData.products)) {
         setError("Alguns produtos selecionados não existem no sistema");
         setFormLoading(false);
@@ -170,15 +173,13 @@ const Orders = () => {
 
       const orderData = {
         customer_id: formData.customer_id,
-        products: formData.products.map(item => ({
+        products: formData.products.map((item) => ({
           product_id: item.product_id,
           quantity: Number(item.quantity),
-          price: Number(item.price)
+          price: Number(item.price),
         })),
-        status: formData.status || "pending"
+        status: formData.status || "pending",
       };
-
-      console.log('Enviando dados:', orderData);
 
       if (editingOrder) {
         await orderService.update(editingOrder.id, orderData);
@@ -187,20 +188,20 @@ const Orders = () => {
         await orderService.create(orderData);
         setSuccess("Pedido criado com sucesso!");
       }
-      
+
       await fetchOrders();
-      await fetchProducts(); // Atualizar lista de produtos para refletir mudanças no estoque
+      await fetchProducts();
       handleDialogClose();
     } catch (err) {
-      const errorMessage = err.response?.data?.message || err.message || "Erro ao processar pedido";
+      const errorMessage =
+        err.response?.data?.message || err.message || "Erro ao processar pedido";
       setError(errorMessage);
-      
-      // Verificar se é o erro específico de produtos não encontrados
+
       if (errorMessage.includes("Could not find any products with the given ids")) {
         setError("Erro: Alguns produtos não foram encontrados. Verifique os IDs dos produtos.");
       }
-      
-      console.error('Erro detalhado:', err.response?.data);
+
+      console.error("Erro detalhado:", err.response?.data);
     } finally {
       setFormLoading(false);
     }
@@ -210,48 +211,63 @@ const Orders = () => {
     setEditingOrder(order);
     setFormData({
       customer_id: order.customer_id || "",
-      products: order.order_products?.map(op => ({
-        product_id: op.product_id || "",
-        quantity: op.quantity || 1,
-        price: op.price || 0
-      })) || [{ product_id: "", quantity: 1, price: 0 }],
-      status: order.status || "pending"
+      products:
+        order.order_products?.map((op) => ({
+          product_id: op.product_id || "",
+          quantity: op.quantity || 1,
+          price: op.price || 0,
+        })) || [{ product_id: "", quantity: 1, price: 0 }],
+      status: order.status || "pending",
     });
     setIsDialogOpen(true);
   };
 
   const handleDelete = async (id) => {
     if (!window.confirm("Tem certeza que deseja excluir este pedido?")) return;
-    
+
     try {
+      setError("");
       await orderService.delete(id);
       setSuccess("Pedido excluído com sucesso!");
       await fetchOrders();
     } catch (err) {
-      setError(err.message || "Erro ao excluir pedido");
+      if (err.response?.status === 404) {
+        setError("Rota DELETE /orders/:id não encontrada no backend (404).");
+      } else {
+        const msg = err.response?.data?.message || err.message || "Erro ao excluir pedido";
+        setError(msg);
+      }
     }
   };
 
   const handleStatusChange = async (orderId, newStatus) => {
     try {
-      const order = orders.find(o => o.id === orderId);
+      setError("");
+      const order = orders.find((o) => o.id === orderId);
       if (!order) return;
 
-      // Se o status está mudando para "completed", subtrair do estoque
       if (newStatus === "completed" && order.status !== "completed") {
-        await updateProductStock(order.order_products, 'subtract');
-      }
-      // Se o status estava "completed" e está mudando para outro, devolver ao estoque
-      else if (order.status === "completed" && newStatus !== "completed") {
-        await updateProductStock(order.order_products, 'add');
+        await updateProductStock(order.order_products, "subtract");
+      } else if (order.status === "completed" && newStatus !== "completed") {
+        await updateProductStock(order.order_products, "add");
       }
 
-      await orderService.update(orderId, { status: newStatus });
+      try {
+        await orderService.updateStatus(orderId, newStatus);
+      } catch (statusErr) {
+        if (statusErr.response?.status === 404) {
+          await orderService.update(orderId, { status: newStatus });
+        } else {
+          throw statusErr;
+        }
+      }
+
       setSuccess(`Status do pedido atualizado para ${getStatusLabel(newStatus)}!`);
       await fetchOrders();
-      await fetchProducts(); // Atualizar lista de produtos
+      await fetchProducts();
     } catch (err) {
-      setError(err.message || "Erro ao atualizar status do pedido");
+      const msg = err.response?.data?.message || err.message || "Erro ao atualizar status do pedido";
+      setError(msg);
     }
   };
 
@@ -260,47 +276,48 @@ const Orders = () => {
     setEditingOrder(null);
     setFormData({
       customer_id: "",
-      products: [{
-        product_id: "",
-        quantity: 1,
-        price: 0
-      }],
-      status: "pending"
+      products: [
+        {
+          product_id: "",
+          quantity: 1,
+          price: 0,
+        },
+      ],
+      status: "pending",
     });
     setError("");
   };
 
   const handleProductChange = (index, field, value) => {
     const newProducts = [...formData.products];
-    
-    // Se estamos mudando o produto, atualizar o preço automaticamente
+
     if (field === "product_id") {
-      const selectedProduct = products.find(p => p.id === value);
+      const selectedProduct = products.find((p) => p.id === value);
       newProducts[index] = {
         ...newProducts[index],
         [field]: value,
-        price: selectedProduct ? selectedProduct.price : newProducts[index].price
+        price: selectedProduct ? selectedProduct.price : newProducts[index].price,
       };
     } else {
       newProducts[index] = {
         ...newProducts[index],
-        [field]: value
+        [field]: value,
       };
     }
-    
+
     setFormData({ ...formData, products: newProducts });
   };
 
   const addProductField = () => {
     setFormData({
       ...formData,
-      products: [...formData.products, { product_id: "", quantity: 1, price: 0 }]
+      products: [...formData.products, { product_id: "", quantity: 1, price: 0 }],
     });
   };
 
   const removeProductField = (index) => {
     if (formData.products.length <= 1) return;
-    
+
     const newProducts = [...formData.products];
     newProducts.splice(index, 1);
     setFormData({ ...formData, products: newProducts });
@@ -309,71 +326,71 @@ const Orders = () => {
   const calculateTotal = (order) => {
     if (!order.order_products) return 0;
     return order.order_products.reduce((total, item) => {
-      return total + (item.quantity * item.price);
+      return total + item.quantity * item.price;
     }, 0);
   };
 
   const formatCurrency = (value) => {
-    return new Intl.NumberFormat('pt-BR', {
-      style: 'currency',
-      currency: 'BRL'
+    return new Intl.NumberFormat("pt-BR", {
+      style: "currency",
+      currency: "BRL",
     }).format(value || 0);
   };
 
   const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString('pt-BR');
+    return new Date(dateString).toLocaleDateString("pt-BR");
   };
 
   const getStatusLabel = (status) => {
     const statusLabels = {
-      'pending': 'Pendente',
-      'processing': 'Processando',
-      'completed': 'Concluído',
-      'cancelled': 'Cancelado'
+      pending: "Pendente",
+      processing: "Processando",
+      completed: "Concluído",
+      cancelled: "Cancelado",
     };
     return statusLabels[status] || status;
   };
 
   const getStatusBadge = (status, orderId) => {
     const statusConfig = {
-      'pending': { 
-        label: 'Pendente', 
-        variant: 'secondary',
+      pending: {
+        label: "Pendente",
+        variant: "secondary",
         icon: Clock,
-        color: 'text-yellow-600 bg-yellow-50 border-yellow-200'
+        color: "text-yellow-600 bg-yellow-50 border-yellow-200",
       },
-      'processing': { 
-        label: 'Processando', 
-        variant: 'default',
+      processing: {
+        label: "Processando",
+        variant: "default",
         icon: AlertCircle,
-        color: 'text-blue-600 bg-blue-50 border-blue-200'
+        color: "text-blue-600 bg-blue-50 border-blue-200",
       },
-      'completed': { 
-        label: 'Concluído', 
-        variant: 'success',
+      completed: {
+        label: "Concluído",
+        variant: "success",
         icon: CheckCircle,
-        color: 'text-green-600 bg-green-50 border-green-200'
+        color: "text-green-600 bg-green-50 border-green-200",
       },
-      'cancelled': { 
-        label: 'Cancelado', 
-        variant: 'destructive',
+      cancelled: {
+        label: "Cancelado",
+        variant: "destructive",
         icon: XCircle,
-        color: 'text-red-600 bg-red-50 border-red-200'
-      }
+        color: "text-red-600 bg-red-50 border-red-200",
+      },
     };
-    
-    const config = statusConfig[status] || { 
-      label: status, 
-      variant: 'outline',
+
+    const config = statusConfig[status] || {
+      label: status,
+      variant: "outline",
       icon: AlertCircle,
-      color: 'text-gray-600 bg-gray-50 border-gray-200'
+      color: "text-gray-600 bg-gray-50 border-gray-200",
     };
-    
+
     const Icon = config.icon;
-    
+
     return (
       <div className="flex items-center gap-2">
-        <Badge 
+        <Badge
           variant={config.variant}
           className={`${config.color} flex items-center gap-1`}
         >
@@ -394,15 +411,15 @@ const Orders = () => {
     );
   };
 
-  const filteredOrders = orders.filter(order => {
+  const filteredOrders = orders.filter((order) => {
     if (!searchTerm) return true;
-    
+
     const searchLower = searchTerm.toLowerCase();
     return (
       (order.id && order.id.toLowerCase().includes(searchLower)) ||
       (order.customer?.name && order.customer.name.toLowerCase().includes(searchLower)) ||
-      (order.order_products?.some(op => 
-        op.product?.name && op.product.name.toLowerCase().includes(searchLower)
+      (order.order_products?.some(
+        (op) => op.product?.name && op.product.name.toLowerCase().includes(searchLower)
       )) ||
       (order.status && order.status.toLowerCase().includes(searchLower))
     );
@@ -413,9 +430,7 @@ const Orders = () => {
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold text-foreground">Pedidos</h1>
-          <p className="text-muted-foreground">
-            Gerencie os pedidos cadastrados
-          </p>
+          <p className="text-muted-foreground">Gerencie os pedidos cadastrados</p>
         </div>
 
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
@@ -484,31 +499,42 @@ const Orders = () => {
               <div className="space-y-4">
                 <div className="flex justify-between items-center">
                   <Label>Produtos *</Label>
-                  <Button type="button" variant="outline" size="sm" onClick={addProductField}>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={addProductField}
+                  >
                     <Plus className="h-4 w-4 mr-1" /> Adicionar Produto
                   </Button>
                 </div>
-                
+
                 {formData.products.map((product, index) => (
-                  <div key={index} className="grid grid-cols-12 gap-2 items-end p-3 border rounded-md">
+                  <div
+                    key={index}
+                    className="grid grid-cols-12 gap-2 items-end p-3 border rounded-md"
+                  >
                     <div className="col-span-5">
                       <Label htmlFor={`product_id_${index}`}>Produto</Label>
                       <select
                         id={`product_id_${index}`}
                         value={product.product_id}
-                        onChange={(e) => handleProductChange(index, "product_id", e.target.value)}
+                        onChange={(e) =>
+                          handleProductChange(index, "product_id", e.target.value)
+                        }
                         required
                         className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <option value="">Selecione um produto</option>
                         {products.map((p) => (
                           <option key={p.id} value={p.id}>
-                            {p.name} - {formatCurrency(p.price)} (Estoque: {p.quantity})
+                            {p.name} - {formatCurrency(p.price)} (Estoque:{" "}
+                            {p.quantity})
                           </option>
                         ))}
                       </select>
                     </div>
-                    
+
                     <div className="col-span-3">
                       <Label htmlFor={`quantity_${index}`}>Quantidade</Label>
                       <Input
@@ -516,11 +542,13 @@ const Orders = () => {
                         type="number"
                         min="1"
                         value={product.quantity}
-                        onChange={(e) => handleProductChange(index, "quantity", e.target.value)}
+                        onChange={(e) =>
+                          handleProductChange(index, "quantity", e.target.value)
+                        }
                         required
                       />
                     </div>
-                    
+
                     <div className="col-span-3">
                       <Label htmlFor={`price_${index}`}>Preço Unitário</Label>
                       <Input
@@ -529,11 +557,13 @@ const Orders = () => {
                         step="0.01"
                         min="0"
                         value={product.price}
-                        onChange={(e) => handleProductChange(index, "price", e.target.value)}
+                        onChange={(e) =>
+                          handleProductChange(index, "price", e.target.value)
+                        }
                         required
                       />
                     </div>
-                    
+
                     <div className="col-span-1">
                       {formData.products.length > 1 && (
                         <Button
@@ -551,11 +581,17 @@ const Orders = () => {
               </div>
 
               <div className="flex justify-end space-x-2 pt-4">
-                <Button type="button" variant="outline" onClick={handleDialogClose}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleDialogClose}
+                >
                   Cancelar
                 </Button>
                 <Button type="submit" disabled={formLoading}>
-                  {formLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {formLoading && (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  )}
                   {formLoading
                     ? editingOrder
                       ? "Atualizando..."
@@ -612,13 +648,14 @@ const Orders = () => {
             <div className="text-center py-12">
               <ShoppingCart className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
               <h3 className="text-lg font-medium text-foreground mb-2">
-                {searchTerm ? 'Nenhum pedido encontrado' : 'Nenhum pedido cadastrado'}
+                {searchTerm
+                  ? "Nenhum pedido encontrado"
+                  : "Nenhum pedido cadastrado"}
               </h3>
               <p className="text-muted-foreground mb-4">
-                {searchTerm 
-                  ? 'Tente buscar com outros termos'
-                  : 'Comece criando seu primeiro pedido'
-                }
+                {searchTerm
+                  ? "Tente buscar com outros termos"
+                  : "Comece criando seu primeiro pedido"}
               </p>
               {!searchTerm && (
                 <Button onClick={() => setIsDialogOpen(true)}>
@@ -632,7 +669,6 @@ const Orders = () => {
               <Table>
                 <TableHeader>
                   <TableRow>
-
                     <TableHead>Cliente</TableHead>
                     <TableHead>Produtos</TableHead>
                     <TableHead>Data</TableHead>
@@ -644,7 +680,6 @@ const Orders = () => {
                 <TableBody>
                   {filteredOrders.map((order) => (
                     <TableRow key={order.id}>
-
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <User className="h-4 w-4 text-muted-foreground" />
@@ -654,7 +689,10 @@ const Orders = () => {
                       <TableCell>
                         <div className="max-w-[200px]">
                           {order.order_products?.slice(0, 2).map((op, idx) => (
-                            <div key={idx} className="flex items-center gap-1 text-sm">
+                            <div
+                              key={idx}
+                              className="flex items-center gap-1 text-sm"
+                            >
                               <Package className="h-3 w-3 text-muted-foreground" />
                               <span className="truncate">
                                 {op.quantity}x {op.product?.name}
@@ -675,7 +713,9 @@ const Orders = () => {
                           {formatCurrency(calculateTotal(order))}
                         </div>
                       </TableCell>
-                      <TableCell>{getStatusBadge(order.status, order.id)}</TableCell>
+                      <TableCell>
+                        {getStatusBadge(order.status, order.id)}
+                      </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-2">
                           <Button

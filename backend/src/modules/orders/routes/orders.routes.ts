@@ -8,7 +8,6 @@ const orderController = new OrdersController();
 
 ordersRouter.use(isAuthenticated);
 
-// ADICIONE ESTA ROTA PARA LISTAR TODOS OS PEDIDOS
 ordersRouter.get('/', orderController.index);
 
 ordersRouter.get(
@@ -44,6 +43,16 @@ ordersRouter.put(
     },
   }),
   orderController.update,
+);
+
+ordersRouter.delete(
+  '/:id',
+  celebrate({
+    [Segments.PARAMS]: {
+      id: Joi.string().uuid().required(),
+    },
+  }),
+  orderController.delete,
 );
 
 export default ordersRouter;

@@ -1,11 +1,11 @@
 import { Request, Response } from 'express';
-import ListOrderService from '../services/ListOrderService'; // Importe o serviço
+import ListOrderService from '../services/ListOrderService';
 import ShowOrderService from '../services/ShowOrderService';
 import CreateOrderService from '../services/CreateOrderService';
 import UpdateOrderStatusService from '../services/UpdateOrderStatusService';
+import DeleteOrderService from '../services/DeleteOrderService';
 
 export default class OrdersController {
-  // ADICIONE ESTE MÉTODO PARA LISTAR TODOS OS PEDIDOS
   public async index(request: Request, response: Response): Promise<Response> {
     const listOrders = new ListOrderService();
 
@@ -50,5 +50,15 @@ export default class OrdersController {
     });
 
     return response.json(order);
+  }
+
+  public async delete(request: Request, response: Response): Promise<Response> {
+    const { id } = request.params;
+
+    const deleteOrder = new DeleteOrderService();
+
+    await deleteOrder.execute({ id });
+
+    return response.status(204).send();
   }
 }

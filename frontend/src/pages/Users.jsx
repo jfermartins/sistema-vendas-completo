@@ -1,312 +1,431 @@
-import { useState, useEffect } from 'react'
-import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
-import { Label } from '../components/ui/label'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
-import { Alert, AlertDescription } from '../components/ui/alert'
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogDescription, 
-  DialogFooter, 
-  DialogHeader, 
-  DialogTitle 
-} from '../components/ui/dialog'
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
-} from '../components/ui/table'
-import { 
-  Plus, 
+import React, { useState, useEffect } from "react";
+import { userService } from "@/services/api";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import {
+  Plus,
+  Edit,
+  Trash2,
   Search,
-  UserCog,
   Loader2,
+  Users as UsersIcon,
   Mail,
-  Calendar
-} from 'lucide-react'
-import { userService } from '../services/api'
+  Calendar,
+} from "lucide-react";
 
-export default function Users() {
-  const [users, setUsers] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [searchTerm, setSearchTerm] = useState('')
-  const [isDialogOpen, setIsDialogOpen] = useState(false)
+const Users = () => {
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [formLoading, setFormLoading] = useState(false);
+  const [editingUser, setEditingUser] = useState(null);
+
   const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    password: ''
-  })
-  const [formLoading, setFormLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
+    name: "",
+    email: "",
+    password: "",
+  });
 
   useEffect(() => {
-    loadUsers()
-  }, [])
+    fetchUsers();
+  }, []);
 
-  const loadUsers = async () => {
+  const fetchUsers = async () => {
     try {
-      setLoading(true)
-      const response = await userService.getAll()
-      setUsers(response.data)
-    } catch (error) {
-      console.error('Erro ao carregar usuários:', error)
-      setError('Erro ao carregar usuários')
-    } finally {
-      setLoading(false)
-    }
-  }
+      setLoading(true);
+      const response = await userService.getAll();
+      let data = response.data;
 
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-    setFormLoading(true)
-    setError('')
-
-    try {
-      const userData = {
-        name: formData.name,
-        email: formData.email,
-        password: formData.password
+      if (!Array.isArray(data) && data?.users) {
+        data = data.users;
       }
 
-      await userService.create(userData)
-      setSuccess('Usuário criado com sucesso!')
-      setIsDialogOpen(false)
-      setFormData({ name: '', email: '', password: '' })
-      loadUsers()
-    } catch (error) {
-      setError(error.response?.data?.message || 'Erro ao criar usuário')
+      setUsers(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setError(
+        "Erro ao carregar usuários: " +
+          (err.response?.data?.message || err.message)
+      );
     } finally {
-      setFormLoading(false)
+      setLoading(false);
     }
-  }
+  };
 
-  const openCreateDialog = () => {
-    setFormData({ name: '', email: '', password: '' })
-    setIsDialogOpen(true)
-  }
+  const handleOpenNew = () => {
+    setEditingUser(null);
+    setFormData({ name: "", email: "", password: "" });
+    setError("");
+    setIsDialogOpen(true);
+  };
 
-  const filteredUsers = users.filter(user =>
-    user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    user.email.toLowerCase().includes(searchTerm.toLowerCase())
-  )
+  const handleEdit = (user) => {
+    if (!user?.id) {
+      setError(
+        "ID do usuário não veio na resposta da API. Verifique o @Exclude() na entidade."
+      );
+      return;
+    }
+
+    setEditingUser(user);
+    setFormData({
+      name: user.name || "",
+      email: user.email || "",
+      password: "",
+    });
+    setError("");
+    setIsDialogOpen(true);
+  };
+
+  const handleDelete = async (user) => {
+    if (!user?.id) {
+      setError(
+        "ID do usuário não veio na resposta da API. Verifique o @Exclude() na entidade."
+      );
+      return;
+    }
+
+    if (!window.confirm(`Tem certeza que deseja excluir o usuário "${user.name}"?`)) {
+      return;
+    }
+
+    try {
+      setError("");
+      setSuccess("");
+      await userService.delete(user.id);
+      setSuccess("Usuário excluído com sucesso!");
+      await fetchUsers();
+    } catch (err) {
+      const msg =
+        err.response?.data?.message || err.message || "Erro ao excluir usuário";
+      setError(msg);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setFormLoading(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      if (editingUser) {
+        const payload = {
+          name: formData.name,
+          email: formData.email,
+          ...(formData.password ? { password: formData.password } : {}),
+        };
+
+        await userService.update(editingUser.id, payload);
+        setSuccess("Usuário atualizado com sucesso!");
+      } else {
+        await userService.create({
+          name: formData.name,
+          email: formData.email,
+          password: formData.password,
+        });
+        setSuccess("Usuário criado com sucesso!");
+      }
+
+      await fetchUsers();
+      handleDialogClose();
+    } catch (err) {
+      const msg =
+        err.response?.data?.message || err.message || "Erro ao salvar usuário";
+      setError(msg);
+    } finally {
+      setFormLoading(false);
+    }
+  };
+
+  const handleDialogClose = () => {
+    setIsDialogOpen(false);
+    setEditingUser(null);
+    setFormData({ name: "", email: "", password: "" });
+    setError("");
+  };
 
   const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString('pt-BR')
-  }
+    if (!dateString) return "-";
+    return new Date(dateString).toLocaleDateString("pt-BR");
+  };
 
-  const getUserInitials = (name) => {
+  const getInitials = (name = "") => {
     return name
-      ?.split(' ')
-      .map(word => word[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2) || 'U'
-  }
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0].toUpperCase())
+      .join("");
+  };
+
+  const filteredUsers = users.filter((user) => {
+    if (!searchTerm) return true;
+    const term = searchTerm.toLowerCase();
+    return (
+      (user.name && user.name.toLowerCase().includes(term)) ||
+      (user.email && user.email.toLowerCase().includes(term))
+    );
+  });
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900">Usuários</h1>
-          <p className="text-gray-600">Gerencie os usuários do sistema</p>
+          <h1 className="text-3xl font-bold text-foreground">Usuários</h1>
+          <p className="text-muted-foreground">Gerencie os usuários do sistema</p>
         </div>
-        <Button onClick={openCreateDialog}>
-          <Plus className="mr-2 h-4 w-4" />
-          Novo Usuário
-        </Button>
+
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <DialogTrigger asChild>
+            <Button onClick={handleOpenNew}>
+              <Plus className="h-4 w-4 mr-2" />
+              Novo Usuário
+            </Button>
+          </DialogTrigger>
+
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>
+                {editingUser ? "Alterar Usuário" : "Novo Usuário"}
+              </DialogTitle>
+              <DialogDescription>
+                {editingUser
+                  ? "Atualize os dados do usuário selecionado"
+                  : "Preencha os dados para cadastrar um novo usuário"}
+              </DialogDescription>
+            </DialogHeader>
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {error && (
+                <Alert variant="destructive">
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              )}
+
+              <div className="space-y-2">
+                <Label htmlFor="name">Nome *</Label>
+                <Input
+                  id="name"
+                  value={formData.name}
+                  onChange={(e) =>
+                    setFormData({ ...formData, name: e.target.value })
+                  }
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="email">Email *</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  value={formData.email}
+                  onChange={(e) =>
+                    setFormData({ ...formData, email: e.target.value })
+                  }
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="password">
+                  {editingUser ? "Nova Senha (opcional)" : "Senha *"}
+                </Label>
+                <Input
+                  id="password"
+                  type="password"
+                  value={formData.password}
+                  onChange={(e) =>
+                    setFormData({ ...formData, password: e.target.value })
+                  }
+                  required={!editingUser}
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleDialogClose}
+                >
+                  Cancelar
+                </Button>
+                <Button type="submit" disabled={formLoading}>
+                  {formLoading && (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  )}
+                  {editingUser ? "Salvar alterações" : "Criar"}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
 
-      {error && (
+      {success && (
+        <Alert className="bg-green-50 text-green-800 border-green-200">
+          <AlertDescription>{success}</AlertDescription>
+        </Alert>
+      )}
+
+      {error && !isDialogOpen && (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
 
-      {success && (
-        <Alert>
-          <AlertDescription>{success}</AlertDescription>
-        </Alert>
-      )}
-
-      {/* Barra de pesquisa */}
-      <Card>
-        <CardContent className="p-6">
-          <div className="relative">
-            <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
-            <Input
-              placeholder="Pesquisar usuários por nome ou email..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10"
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Tabela de usuários */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <UserCog className="h-5 w-5" />
-            Lista de Usuários
-          </CardTitle>
-          <CardDescription>
-            {filteredUsers.length} usuário(s) encontrado(s)
-          </CardDescription>
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <UsersIcon className="h-5 w-5" />
+                Lista de Usuários
+              </CardTitle>
+              <CardDescription>
+                {filteredUsers.length} usuário(s) encontrado(s)
+              </CardDescription>
+            </div>
+
+            <div className="relative w-full sm:w-72">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Pesquisar usuários por nome ou email..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+          </div>
         </CardHeader>
+
         <CardContent>
           {loading ? (
-            <div className="flex justify-center py-8">
-              <Loader2 className="h-8 w-8 animate-spin" />
+            <div className="flex justify-center items-center py-12">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              <span className="ml-2">Carregando usuários...</span>
+            </div>
+          ) : filteredUsers.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
+              Nenhum usuário encontrado.
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Usuário</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Data de Cadastro</TableHead>
-                  <TableHead>Avatar</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredUsers.length > 0 ? (
-                  filteredUsers.map((user) => (
-                    <TableRow key={user.id}>
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Usuário</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Data de Cadastro</TableHead>
+                    <TableHead>Avatar</TableHead>
+                    <TableHead className="text-right">Ações</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredUsers.map((user, idx) => (
+                    <TableRow key={user.id || user.email || idx}>
                       <TableCell>
                         <div className="flex items-center gap-3">
-                          <div className="h-10 w-10 bg-blue-100 rounded-full flex items-center justify-center">
-                            {user.avatar_url ? (
-                              <img 
-                                src={user.avatar_url} 
-                                alt={user.name}
-                                className="h-10 w-10 rounded-full object-cover"
-                              />
-                            ) : (
-                              <span className="text-sm font-medium text-blue-600">
-                                {getUserInitials(user.name)}
-                              </span>
-                            )}
-                          </div>
-                          <div>
-                            <p className="font-medium">{user.name}</p>
-                            {/* ID removido por questões de segurança */}
-                          </div>
+                          {user.avatar_url || user.avatar ? (
+                            <img
+                              src={user.avatar_url || user.avatar}
+                              alt={user.name}
+                              className="h-8 w-8 rounded-full object-cover"
+                            />
+                          ) : (
+                            <div className="h-8 w-8 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-semibold">
+                              {getInitials(user.name)}
+                            </div>
+                          )}
+                          <span className="font-medium">{user.name}</span>
                         </div>
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Mail className="h-4 w-4 text-gray-400" />
+                        <div className="flex items-center gap-2 text-muted-foreground">
+                          <Mail className="h-4 w-4" />
                           {user.email}
                         </div>
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Calendar className="h-4 w-4 text-gray-400" />
+                        <div className="flex items-center gap-2 text-muted-foreground">
+                          <Calendar className="h-4 w-4" />
                           {formatDate(user.created_at)}
                         </div>
                       </TableCell>
                       <TableCell>
-                        {user.avatar_url ? (
-                          <span className="text-green-600 text-sm">Configurado</span>
+                        {user.avatar ? (
+                          <Badge
+                            variant="outline"
+                            className="text-green-600 bg-green-50 border-green-200"
+                          >
+                            Configurado
+                          </Badge>
                         ) : (
-                          <span className="text-gray-400 text-sm">Não configurado</span>
+                          <span className="text-muted-foreground text-sm">
+                            Não configurado
+                          </span>
                         )}
                       </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleEdit(user)}
+                            title="Alterar usuário"
+                          >
+                            <Edit className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleDelete(user)}
+                            className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                            title="Excluir usuário"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </TableCell>
                     </TableRow>
-                  ))
-                ) : (
-                  <TableRow>
-                    <TableCell colSpan={4} className="text-center py-8 text-gray-500">
-                      Nenhum usuário encontrado
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>
-
-      {/* Dialog para criar usuário */}
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Novo Usuário</DialogTitle>
-            <DialogDescription>
-              Preencha os dados para criar um novo usuário no sistema
-            </DialogDescription>
-          </DialogHeader>
-          
-          <form onSubmit={handleSubmit}>
-            <div className="space-y-4">
-              <div>
-                <Label htmlFor="name">Nome Completo</Label>
-                <Input
-                  id="name"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="Digite o nome completo"
-                  required
-                />
-              </div>
-              
-              <div>
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  value={formData.email}
-                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  placeholder="usuario@email.com"
-                  required
-                />
-              </div>
-              
-              <div>
-                <Label htmlFor="password">Senha</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  placeholder="Digite uma senha segura"
-                  required
-                  minLength={6}
-                />
-                <p className="text-xs text-gray-500 mt-1">
-                  A senha deve ter pelo menos 6 caracteres
-                </p>
-              </div>
-            </div>
-            
-            <DialogFooter className="mt-6">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsDialogOpen(false)}
-              >
-                Cancelar
-              </Button>
-              <Button type="submit" disabled={formLoading}>
-                {formLoading ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Criando...
-                  </>
-                ) : (
-                  'Criar Usuário'
-                )}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
     </div>
-  )
-}
+  );
+};
+
+export default Users;

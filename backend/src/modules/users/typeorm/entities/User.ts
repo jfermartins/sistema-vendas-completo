@@ -10,7 +10,6 @@ import { Exclude, Expose } from 'class-transformer';
 @Entity('users')
 class User {
   @PrimaryGeneratedColumn('uuid')
-  @Exclude() // Exclui o ID das respostas da API por segurança
   id: string;
 
   @Column()

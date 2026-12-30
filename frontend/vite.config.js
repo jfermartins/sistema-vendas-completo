@@ -9,10 +9,11 @@ const __dirname = path.dirname(__filename)
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react( ),tailwindcss()],
+  plugins: [react(), tailwindcss()],
+  publicDir: 'public',
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      '@': path.resolve(__dirname, './src'),
     },
   },
   build: {
